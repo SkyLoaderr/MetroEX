@@ -90,6 +90,7 @@ namespace MetroEX {
             mExtractionProgressDlg = nullptr;
 
             mConfigBinFile = kInvalidHandle;
+            mConfigsDatabase = nullptr;
             mIsTreeFiltering = false;
 
             InitializeComponent();
@@ -203,6 +204,7 @@ namespace MetroEX {
     private: System::Windows::Forms::ToolStripSplitButton^  toolBtnFileOpen;
     private: System::Windows::Forms::ToolStripMenuItem^  openSingleVFXArchiveToolStripMenuItem;
     private: System::Windows::Forms::ToolStripMenuItem^  openGameFolderToolStripMenuItem;
+    private: System::Windows::Forms::ToolStripMenuItem^  openUnpackedGameFolderToolStripMenuItem;
     private: System::Windows::Forms::ToolStripSeparator^  toolStripSeparator8;
 private: System::Windows::Forms::ToolStripSeparator^  toolStripSeparator9;
 private: System::Windows::Forms::ToolStripMenuItem^  saveSurfaceSetToolStripMenuItem;
@@ -260,6 +262,7 @@ private: System::Windows::Forms::ToolStripMenuItem^  saveSurfaceSetToolStripMenu
             this->toolStrip1 = (gcnew System::Windows::Forms::ToolStrip());
             this->toolBtnFileOpen = (gcnew System::Windows::Forms::ToolStripSplitButton());
             this->openGameFolderToolStripMenuItem = (gcnew System::Windows::Forms::ToolStripMenuItem());
+            this->openUnpackedGameFolderToolStripMenuItem = (gcnew System::Windows::Forms::ToolStripMenuItem());
             this->toolStripSeparator8 = (gcnew System::Windows::Forms::ToolStripSeparator());
             this->openSingleVFXArchiveToolStripMenuItem = (gcnew System::Windows::Forms::ToolStripMenuItem());
             this->toolStripSeparator1 = (gcnew System::Windows::Forms::ToolStripSeparator());
@@ -586,8 +589,9 @@ private: System::Windows::Forms::ToolStripMenuItem^  saveSurfaceSetToolStripMenu
             // toolBtnFileOpen
             // 
             this->toolBtnFileOpen->DisplayStyle = System::Windows::Forms::ToolStripItemDisplayStyle::Image;
-            this->toolBtnFileOpen->DropDownItems->AddRange(gcnew cli::array< System::Windows::Forms::ToolStripItem^  >(3) {
+            this->toolBtnFileOpen->DropDownItems->AddRange(gcnew cli::array< System::Windows::Forms::ToolStripItem^  >(4) {
                 this->openGameFolderToolStripMenuItem,
+                this->openUnpackedGameFolderToolStripMenuItem,
                     this->toolStripSeparator8, this->openSingleVFXArchiveToolStripMenuItem
             });
             this->toolBtnFileOpen->Image = (cli::safe_cast<System::Drawing::Image^>(resources->GetObject(L"toolBtnFileOpen.Image")));
@@ -603,6 +607,9 @@ private: System::Windows::Forms::ToolStripMenuItem^  saveSurfaceSetToolStripMenu
             this->openGameFolderToolStripMenuItem->Size = System::Drawing::Size(210, 22);
             this->openGameFolderToolStripMenuItem->Text = L"Open game folder...";
             this->openGameFolderToolStripMenuItem->Click += gcnew System::EventHandler(this, &MainForm::openGameFolderToolStripMenuItem_Click);
+            this->openUnpackedGameFolderToolStripMenuItem->Name = L"openUnpackedGameFolderToolStripMenuItem";
+            this->openUnpackedGameFolderToolStripMenuItem->Text = L"Open unpacked game folder...";
+            this->openUnpackedGameFolderToolStripMenuItem->Click += gcnew System::EventHandler(this, &MainForm::openUnpackedGameFolderToolStripMenuItem_Click);
             // 
             // toolStripSeparator8
             // 
@@ -855,6 +862,7 @@ private: System::Windows::Forms::ToolStripMenuItem^  saveSurfaceSetToolStripMenu
         void MainForm_Load(System::Object^ sender, System::EventArgs^ e);
         // toolstrip buttons
         void openGameFolderToolStripMenuItem_Click(System::Object^ sender, System::EventArgs^ e);
+        void openUnpackedGameFolderToolStripMenuItem_Click(System::Object^ sender, System::EventArgs^ e);
         void openSingleVFXArchiveToolStripMenuItem_Click(System::Object^ sender, System::EventArgs^ e);
         void toolBtnAbout_Click(System::Object^ sender, System::EventArgs^ e);
         void toolBtnImgEnableAlpha_Click(System::Object^  sender, System::EventArgs^ e);

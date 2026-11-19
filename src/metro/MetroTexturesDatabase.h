@@ -94,6 +94,7 @@ protected:
 
 public:
     bool                    LoadFromData(MemStream& stream);
+    void                    Clear() { mDatabase.clear(); mPool.clear(); mAliases.clear(); }
     bool                    LoadAliasesFromData(MemStream& stream);
 
     bool                    Good() const;

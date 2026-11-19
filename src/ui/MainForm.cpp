@@ -285,6 +285,29 @@ namespace MetroEX {
         }
     }
 
+    void MainForm::openUnpackedGameFolderToolStripMenuItem_Click(System::Object^ sender, System::EventArgs^ e) {
+        const fs::path folder = ChooseFolderDialog::ChooseFolder("Choose unpacked game directory or content folder...", this->Handle.ToPointer());
+        if (folder.empty()) {
+            return;
+        }
+        System::Windows::Forms::Cursor::Current = System::Windows::Forms::Cursors::WaitCursor;
+        try {
+            const bool loaded = MetroFileSystem::Get().InitFromUnpackedFolder(folder);
+            delete mConfigsDatabase;
+            mConfigsDatabase = nullptr;
+            MetroConfigsDatabase* cfgDb;
+            LoadDatabasesFromFile(cfgDb);
+            mConfigsDatabase = cfgDb;
+            this->UpdateFilesList();
+            this->toolBtnTexturesDatabase->Enabled = MetroTexturesDatabase::Get().Good();
+            if (!loaded) {
+                MetroEX::ShowErrorMessageBox(this, L"Could not open unpacked game folder. Select the content folder or its parent directory. Check log.txt for details.");
+            }
+        } finally {
+            System::Windows::Forms::Cursor::Current = System::Windows::Forms::Cursors::Arrow;
+        }
+    }
+
     void MainForm::openSingleVFXArchiveToolStripMenuItem_Click(System::Object^ sender, System::EventArgs^ e) {
         OpenFileDialog ofd;
         ofd.Title = L"Open Metro Exodus vfx file...";

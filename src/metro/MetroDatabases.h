@@ -9,6 +9,7 @@ static void LoadDatabasesFromFile(MetroConfigsDatabase*& cfgDb) {
     size_t fileIdx = 0;
 
     cfgDb = nullptr;
+    MetroTexturesDatabase::Get().Clear();
 
     const MetroFileSystem& mfs = MetroFileSystem::Get();
 

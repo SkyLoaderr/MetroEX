@@ -22,6 +22,7 @@ public:
     ~MetroFileSystem();
 
     bool                    InitFromGameFolder(const fs::path& gameFolder);
+    bool                    InitFromUnpackedFolder(const fs::path& folder);
     bool                    InitFromSingleVFX(const fs::path& vfxPath);
     void                    Shutdown();
     bool                    Empty() const;
@@ -54,6 +55,7 @@ public:
 
 private:
     bool                    AddVFX(const fs::path& vfxPath);
+    void                    AddUnpackedDirectory(const fs::path& folder, MyHandle parent);
     void                    MergeFolderRecursive(MyHandle parentEntry, const MetroFile& folder, const VFXReader& vfxReader);
     MyHandle                AddEntryFolder(const MyHandle parentEntry, const HashString& name);
     MyHandle                AddEntryFile(const MyHandle parentEntry, const MetroFile& file);
@@ -61,6 +63,7 @@ private:
 
 private:
     MyArray<VFXReader*>     mLoadedVFX;
+    MyArray<fs::path>       mUnpackedFiles;
     MyArray<MetroFSEntry>   mEntries;
     size_t                  mCurrentVfxIdx;
     size_t                  mGameVersion;

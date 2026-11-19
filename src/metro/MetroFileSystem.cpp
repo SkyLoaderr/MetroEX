@@ -2,6 +2,9 @@
 #include "MetroCompression.h"
 #include "VFXReader.h"
 #include <fstream>
+#include <limits>
+#define NOMINMAX
+#include <Windows.h>
 
 static const uint32_t kVFXVersionUnknown = 0;
 static const uint32_t kVFXVersion2033Redux = 1;
@@ -63,6 +66,66 @@ bool MetroFileSystem::InitFromGameFolder(const fs::path& gameFolder) {
     return result;
 }
 
+bool MetroFileSystem::InitFromUnpackedFolder(const fs::path& folder) {
+    this->Shutdown();
+    try {
+        // Keep the virtual content root used by viewers and database lookups.
+        fs::path content = fs::absolute(folder).lexically_normal();
+        if (content.filename().empty()) {
+            content = content.parent_path();
+        }
+        if (_wcsicmp(content.filename().c_str(), L"content") != 0) {
+            content /= L"content";
+        }
+        if (!fs::is_directory(content)) {
+            return false;
+        }
+        LogPrint(LogLevel::Info, "Opening unpacked content: " + content.u8string());
+        const MyHandle root = this->AddEntryFolder(this->GetRootFolder(), CharString("content"));
+        this->AddUnpackedDirectory(content, root);
+        return true;
+    } catch (const fs::filesystem_error& e) {
+        LogPrint(LogLevel::Error, e.what());
+        this->Shutdown();
+        return false;
+    }
+}
+
+void MetroFileSystem::AddUnpackedDirectory(const fs::path& folder, MyHandle parent) {
+    MyHandle previous = kInvalidHandle;
+    for (const auto& item : fs::directory_iterator(folder)) {
+        // Do not follow junctions/symlinks outside content or into cycles.
+        const DWORD attributes = GetFileAttributesW(item.path().c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES) {
+            throw fs::filesystem_error("Cannot inspect unpacked file", item.path(),
+                std::error_code(GetLastError(), std::system_category()));
+        }
+        if (attributes & FILE_ATTRIBUTE_REPARSE_POINT) {
+            continue;
+        }
+        const bool directory = item.is_directory();
+        if (!directory && !item.is_regular_file()) {
+            continue;
+        }
+        const size_t idx = mEntries.size();
+        const size_t fileIdx = directory ? kInvalidValue : mUnpackedFiles.size();
+        mEntries.push_back({ item.path().filename().u8string(), idx, parent,
+            kInvalidValue, kInvalidValue, kInvalidValue, fileIdx });
+        // Append in constant time, even for large texture directories.
+        if (previous == kInvalidHandle) {
+            mEntries[parent].firstChild = idx;
+        } else {
+            mEntries[previous].nextSibling = idx;
+        }
+        previous = idx;
+        if (directory) {
+            this->AddUnpackedDirectory(item.path(), idx);
+        } else {
+            mUnpackedFiles.push_back(item.path());
+        }
+    }
+}
+
 bool MetroFileSystem::InitFromSingleVFX(const fs::path& vfxPath) {
     this->Shutdown();
     const bool result = this->AddVFX(vfxPath);
@@ -72,6 +135,7 @@ bool MetroFileSystem::InitFromSingleVFX(const fs::path& vfxPath) {
 void MetroFileSystem::Shutdown() {
     std::for_each(mLoadedVFX.begin(), mLoadedVFX.end(), [](VFXReader* v) { delete v; });
     mLoadedVFX.clear();
+    mUnpackedFiles.clear();
     mEntries.clear();
     mGameVersion = kVFXVersionUnknown;
 
@@ -150,8 +214,11 @@ CharString MetroFileSystem::GetFullPath(const MyHandle entry) const {
 size_t MetroFileSystem::GetCompressedSize(const MyHandle entry) const {
     size_t result = 0;
 
-    if (entry < mEntries.size()) {
+    if (entry < mEntries.size() && !this->IsFolder(entry)) {
         const MetroFSEntry& fsEntry = mEntries[entry];
+        if (fsEntry.vfxIdx == kInvalidValue) {
+            return this->GetUncompressedSize(entry);
+        }
         const VFXReader* vfx = mLoadedVFX[fsEntry.vfxIdx];
         const MetroFile& mf = vfx->GetFile(fsEntry.fileIdx);
         result = mf.sizeCompressed;
@@ -163,8 +230,13 @@ size_t MetroFileSystem::GetCompressedSize(const MyHandle entry) const {
 size_t MetroFileSystem::GetUncompressedSize(const MyHandle entry) const {
     size_t result = 0;
 
-    if (entry < mEntries.size()) {
+    if (entry < mEntries.size() && !this->IsFolder(entry)) {
         const MetroFSEntry& fsEntry = mEntries[entry];
+        if (fsEntry.vfxIdx == kInvalidValue) {
+            std::error_code ec;
+            const auto size = fs::file_size(mUnpackedFiles[fsEntry.fileIdx], ec);
+            return ec ? 0 : static_cast<size_t>(size);
+        }
         const VFXReader* vfx = mLoadedVFX[fsEntry.vfxIdx];
         const MetroFile& mf = vfx->GetFile(fsEntry.fileIdx);
         result = mf.sizeUncompressed;
@@ -337,8 +409,34 @@ MyHandle MetroFileSystem::FindChild(const MyHandle parentEntry, const HashString
 MemStream MetroFileSystem::OpenFileStream(const MyHandle entry, const size_t subOffset, const size_t subLength) const {
     MemStream result;
 
-    if (entry < mEntries.size()) {
+    if (entry < mEntries.size() && !this->IsFolder(entry)) {
         const MetroFSEntry& file = mEntries[entry];
+        if (file.vfxIdx == kInvalidValue) {
+            std::ifstream input(mUnpackedFiles[file.fileIdx], std::ios::binary | std::ios::ate);
+            if (!input) {
+                return result;
+            }
+            const auto end = input.tellg();
+            if (end < 0) {
+                return result;
+            }
+            const size_t size = static_cast<size_t>(end);
+            const size_t offset = subOffset == kInvalidValue ? 0 : std::min(subOffset, size);
+            const size_t length = subLength == kInvalidValue ? size - offset : std::min(subLength, size - offset);
+            if (length == 0 || length > static_cast<size_t>((std::numeric_limits<std::streamsize>::max)())) {
+                return result;
+            }
+            void* buffer = malloc(length);
+            if (!buffer) {
+                return result;
+            }
+            input.seekg(static_cast<std::streamoff>(offset));
+            if (!input.read(static_cast<char*>(buffer), static_cast<std::streamsize>(length))) {
+                free(buffer);
+                return result;
+            }
+            return MemStream(buffer, length, true);
+        }
         const VFXReader* vfx = mLoadedVFX[file.vfxIdx];
         result = vfx->ExtractFile(file.fileIdx, subOffset, subLength);
     }
